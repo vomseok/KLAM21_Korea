@@ -1,4 +1,4 @@
-﻿"""KLAM21-K: Korean Cold Air Drainage Model"""
+"""KLAM21-K: Korean Cold Air Drainage Model"""
 
 from setuptools import setup, find_packages
 
