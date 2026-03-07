@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "klam21-korea"
+version = "4.0.0"
+description = "Korean adaptation of the German KLAM_21 cold air drainage model"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+authors = [
+    {name = "Yongseok Kwon", email = "yongseok.kwon@klam21k.org"},
+]
+keywords = ["cold-air-drainage", "KLAM21", "urban-climate", "QGIS", "Korea"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Atmospheric Science",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = ["numpy>=1.21"]
+
+[project.urls]
+Homepage = "https://github.com/vomseok/KLAM21-K"
+Issues = "https://github.com/vomseok/KLAM21-K/issues"
+Documentation = "https://github.com/vomseok/KLAM21-K/tree/main/docs"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
