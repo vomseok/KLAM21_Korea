@@ -99,7 +99,9 @@ class KLAM21Korea:
         self.regional_wind_factor = self.env_profile.get('regional_wind_factor', 0.5)
         self.K_h = self.env_profile.get('K_h', 30.0)
         self.K_E = self.env_profile.get('K_E', 50.0)
-        
+        # [v5.1] 엔트레인먼트/환기 손실 시간규모 [s]. None=미적용(원 KLAM_21 Eq.1 그대로).
+        self.tau_ent = self.env_profile.get('tau_ent', None)
+
         # 계절 파라미터 적용
         if 'DT0' in self.season:
             self.const.DT0 = self.season['DT0']
@@ -485,12 +487,9 @@ class KLAM21Korea:
         if 'P_MAX' in self.season:
             P = P * (self.season['P_MAX'] / 30.0)
         
-        # 고도 의존 열손실 (등방성 - 경사 의존 제거)
-        h_normalized = (self.terrain.h0 - self.terrain.h0.min()) / \
-                       (self.terrain.h0.max() - self.terrain.h0.min() + 1)
-        altitude_factor = 1.0 - 0.5 * h_normalized
-        P = P * altitude_factor
-        
+        # [v5.1 FAITHFUL] 비물리적 고도계수 제거. 원 KLAM_21(Sievers & Kossmann,
+        # 2016, Eq.1)에서 P는 지표유형(a)만의 함수이며 고도에 직접 의존하지 않는다.
+
         # ═══ 열적자 업데이트 (이류) ═══
         self.E = self.E + dt * (P - div_flux)
         self.E = np.maximum(self.E, 0.0)
@@ -509,17 +508,23 @@ class KLAM21Korea:
         
         self.E = self.E + dt * K_DIFFUSION * lap_E
         self.E = np.clip(self.E, 0.0, 5e6)
-        
+
+        # ═══ [v5.1] 엔트레인먼트/환기 손실항 (원고 τ_ent 폐쇄; 선택적) ═══
+        # ∂E/∂t += −E/τ_ent  →  E ← E·exp(−dt/τ_ent).  단일층 폐쇄를 위해 본 모델이
+        # 도입한 경험적 손실항(원 KLAM_21 Eq.1엔 없음). tau_ent=None이면 미적용.
+        if self.tau_ent is not None:
+            self.E *= np.exp(-dt / self.tau_ent)
+
         # ═══ 냉기층 깊이 진단 ═══
         E0 = self.const.cp * self.const.f_mean * self.const.H0 * self.const.DT0
         E_norm = np.clip(self.E / E0, 1e-8, 1e6)
-        
+
         self.H = self.const.H0 * E_norm ** (2.0/3.0)
-        self.H = np.clip(self.H, 0.1, 300)
+        self.H = np.clip(self.H, 0.1, 1500)  # [v5.1] 300→1500 완화(수치 안전값, 통상 비구속)
         self.H_eff = self.const.beta * self.H
         
     def _apply_boundary_conditions(self):
-        """경계조건 적용 + 고지대 감쇠."""
+        """경계조건 적용."""
         decay = 0.90  # 더 강한 감쇠
         
         # 서쪽 경계
@@ -542,19 +547,9 @@ class KLAM21Korea:
         self.v[0, :] = np.where(outflow, self.v[0, :] * decay, 0)
         self.E[0, :] = np.where(outflow, self.E[0, :] * decay, self.E[0, :])
         
-        # 🆕 고지대 E 감쇠 (냉기가 고지대에 머무르지 않음)
-        # 물리적 근거: 고지대는 바람이 강하고 냉기가 빠르게 배수됨
-        h_normalized = (self.terrain.h0 - self.terrain.h0.min()) / \
-                       (self.terrain.h0.max() - self.terrain.h0.min() + 1)
-        
-        # 상위 30% 고도에서 E 감쇠 (매 시간 스텝)
-        high_terrain = h_normalized > 0.7
-        self.E[high_terrain] *= 0.995  # 0.5% 감쇠
-        
-        # 상위 50% 고도에서도 약간 감쇠
-        mid_high = (h_normalized > 0.5) & ~high_terrain
-        self.E[mid_high] *= 0.998
-        
+        # [v5.1 FAITHFUL] 비물리적 고지대 E 감쇠 제거. 능선의 냉기 배수는 이류항
+        # −∇·(r_h v_h E)이 물리적으로 담당한다(인위적 감쇠는 원 KLAM_21에 없음).
+
     def step(self, dt: Optional[float] = None) -> float:
         """
         단일 시간 스텝 계산.

@@ -4,7 +4,7 @@ build-backend = "setuptools.backends._legacy:_Backend"
 
 [project]
 name = "klam21-korea"
-version = "4.0.0"
+version = "5.1.0"
 description = "Korean adaptation of the German KLAM_21 cold air drainage model"
 readme = "README.md"
 license = {text = "MIT"}
